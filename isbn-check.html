@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Offline ISBN list check</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;max-width:52rem;margin:0 auto;padding:1rem;color:#14181f;background:#fff}
+textarea{width:100%;box-sizing:border-box;min-height:11rem;font:14px/1.5 ui-monospace,monospace;padding:.6rem}
+button{font:inherit;padding:.45rem 1rem;margin:.6rem .4rem .6rem 0}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #c7ccd4;padding:.3rem .35rem;text-align:left;vertical-align:top}table{font-size:.85rem}td:nth-child(2),td:nth-child(3){overflow-wrap:anywhere}
+.bad td:last-child{color:#a4001d;font-weight:600}
+</style>
+</head>
+<body>
+<h1>Offline ISBN list check</h1>
+<p>One product per line. Each line may hold a title and an ISBN-13 or ISBN-10. Nothing leaves your browser.</p>
+<textarea id="in" aria-label="Product lines"></textarea>
+<p><button id="run">Check</button><button id="sample">Load example</button></p>
+<p id="summary" role="status"></p>
+<table id="out" hidden><thead><tr><th>Line</th><th>Text</th><th>ISBN read</th><th>Result</th></tr></thead><tbody></tbody></table>
+<p>A correct check digit does not prove that the ISBN belongs to that book or edition. Made by 2J LAMBRE, contactsnormal@gmail.com.</p>
+<script>
+/*core*/
+function valid13(s){if(!/^97[89]\d{10}$/.test(s))return false;let t=0;for(let i=0;i<13;i++)t+=Number(s[i])*(i%2?3:1);return t%10===0}
+function valid10(s){if(!/^\d{9}[\dX]$/.test(s))return false;let t=0;for(let i=0;i<10;i++)t+=(s[i]==='X'?10:Number(s[i]))*(10-i);return t%11===0}
+function to13(s){const b='978'+s.slice(0,9);let t=0;for(let i=0;i<12;i++)t+=Number(b[i])*(i%2?3:1);return b+(10-t%10)%10}
+function checkList(text){
+  const seen=new Map(),rows=[];
+  text.split(/\r?\n/).forEach((line,i)=>{
+    if(!line.trim())return;
+    const pick=re=>(line.match(re)||[''])[0].replace(/[ -]/g,'').toUpperCase();
+    const code=pick(/(?<!\d)97[89](?:[ -]?\d){10}(?!\d)/)||pick(/(?<![\dA-Za-z])\d(?:[ -]?\d){8}[ -]?[\dXx](?![\dA-Za-z])(?![ -]?\d)/)||pick(/(?<![\dA-Za-z])\d(?:[ -]?[\dXx]){8,16}(?![\dA-Za-z])/);
+    const row={line:i+1,text:line,code,ok:false,result:''};
+    if(!code)row.result='No ISBN found';
+    else if(code.length!==13&&code.length!==10)row.result='Wrong length: '+code.length+' characters';
+    else if(!(code.length===13?valid13(code):valid10(code)))row.result=code.length===13&&!/^97[89]/.test(code)?'Not an ISBN: must start with 978 or 979':'Wrong check digit';
+    else{
+      const key=code.length===13?code:to13(code);
+      if(seen.has(key))row.result='Same ISBN as line '+seen.get(key);
+      else{seen.set(key,row.line);row.ok=true;row.result='Check digit OK'}
+    }
+    rows.push(row);
+  });
+  return rows;
+}
+/*end*/
+const input=document.getElementById('in'),table=document.getElementById('out');
+document.getElementById('sample').onclick=()=>{input.value='Example title A; 978-0-306-40615-7\nExample title B; 978-0-306-40615-8\nExample title A, reprint; 0-306-40615-2'};
+document.getElementById('run').onclick=()=>{
+  const rows=checkList(input.value),body=table.tBodies[0];body.textContent='';
+  for(const r of rows){const tr=body.insertRow();if(!r.ok)tr.className='bad';for(const v of [r.line,r.text,r.code,r.result])tr.insertCell().textContent=v}
+  table.hidden=!rows.length;
+  document.getElementById('summary').textContent=rows.length?rows.filter(r=>!r.ok).length+' line(s) to look at out of '+rows.length:'Paste at least one line.';
+};
+</script>
+</body>
+</html>
